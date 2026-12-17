@@ -1,22 +1,57 @@
-// Middleware to auto-inject tenant filters (shopId or masterId) onto req.tenantFilter
-// This ensures that when querying collections like Orders or Customers, 
-// the data is strictly isolated to the calling user if they aren't an admin.
+import { normalizeRole } from './rbac.js';
 
 export const scopeToTenant = (req, res, next) => {
   req.tenantFilter = {};
-  
-  if (req.user.role === 'SUPER_ADMIN') {
-    // Admins see everything, no filter
+  const role = normalizeRole(req.user.role);
+
+  if (role === 'ADMIN') {
     return next();
   }
 
-  if (req.user.role === 'SHOP') {
+  if (role === 'SHOWROOM') {
     req.tenantFilter = { shopId: req.user._id };
-  } else if (req.user.role === 'MASTER' || req.user.role === 'TAILOR') {
-    req.tenantFilter = { masterId: req.user.role === 'MASTER' ? req.user._id : req.user.uplineId }; // Tailor uses their master's ID (upline)
-  } else if (req.user.role === 'DELIVERY_BOY') {
-    req.tenantFilter = { $or: [{ pickupDeliveryBoyId: req.user._id }, { returnDeliveryBoyId: req.user._id }] };
+  } else if (role === 'MASTER_CUTTER') {
+    req.tenantFilter = {
+      $or: [
+        { masterId: req.user._id },
+        { cutterId: req.user._id },
+        { stage: { $in: ['BOOKING', 'MEASURE', 'CUTTING'] } }
+      ]
+    };
+  } else if (role === 'TAILOR') {
+    req.tenantFilter = {
+      $or: [
+        { tailorId: req.user._id },
+        { stage: 'SEWING', tailorId: { $exists: false } },
+        { stage: 'SEWING', tailorId: null }
+      ]
+    };
+  } else if (role === 'FINISHER') {
+    req.tenantFilter = {
+      $or: [
+        { finisherId: req.user._id },
+        { stage: 'FINISHING', finisherId: { $exists: false } },
+        { stage: 'FINISHING', finisherId: null }
+      ]
+    };
+  } else if (role === 'PRESS') {
+    req.tenantFilter = {
+      $or: [
+        { pressId: req.user._id },
+        { stage: 'PRESS', pressId: { $exists: false } },
+        { stage: 'PRESS', pressId: null }
+      ]
+    };
+  } else if (role === 'DELIVERY') {
+    req.tenantFilter = {
+      $or: [
+        { pickupDeliveryBoyId: req.user._id },
+        { returnDeliveryBoyId: req.user._id },
+        { stage: 'DELIVERY' },
+        { status: { $in: ['PICKUP_REQUESTED', 'READY_FOR_DELIVERY'] } }
+      ]
+    };
   }
-  
+
   next();
 };

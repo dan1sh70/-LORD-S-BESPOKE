@@ -22,7 +22,7 @@ export const updatePrice = async (req, res) => {
     const entry = await PriceMaster.findOneAndUpdate(
       { garmentType, alterationType, urgencyTier },
       { price },
-      { new: true, upsert: true }
+      { returnDocument: 'after', upsert: true }
     );
     
     res.json({ success: true, data: entry });

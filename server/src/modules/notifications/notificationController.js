@@ -22,7 +22,7 @@ export const markAsRead = async (req, res) => {
     const notification = await Notification.findOneAndUpdate(
       { _id: req.params.id, recipientId: req.user._id },
       { read: true },
-      { new: true }
+      { returnDocument: 'after' }
     );
     res.json({ success: true, data: notification });
   } catch (error) {

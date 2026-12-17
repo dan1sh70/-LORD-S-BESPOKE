@@ -1,42 +1,39 @@
 import React from 'react';
 
-const DataTable = ({ columns, data, keyField = '_id' }) => {
+const DataTable = ({ columns, data, keyField = '_id', emptyMessage = 'No records found.' }) => {
+  if (!data || data.length === 0) {
+    return (
+      <div className="text-center py-8 text-slate-500 border border-dashed border-slate-300 rounded-xl text-sm bg-slate-50">
+        {emptyMessage}
+      </div>
+    );
+  }
+
   return (
-    <div className="overflow-hidden shadow ring-1 ring-black ring-opacity-5 sm:rounded-lg">
-      <table className="min-w-full divide-y divide-slate-300">
+    <div className="overflow-x-auto border border-slate-200 rounded-xl">
+      <table className="min-w-full divide-y divide-slate-200">
         <thead className="bg-slate-50">
           <tr>
             {columns.map((col, idx) => (
               <th
                 key={idx}
-                scope="col"
-                className="py-3.5 pl-4 pr-3 text-left text-sm font-semibold text-slate-900 sm:pl-6"
+                className="px-4 py-3 text-left text-[11px] font-bold text-slate-500 uppercase tracking-wider"
               >
                 {col.header}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody className="divide-y divide-slate-200 bg-white">
-          {data.map((row) => (
-            <tr key={row[keyField]} className="hover:bg-slate-50 transition-colors">
-              {columns.map((col, idx) => (
-                <td
-                  key={idx}
-                  className={`whitespace-nowrap py-4 pl-4 pr-3 text-sm sm:pl-6 ${idx === 0 ? 'font-medium text-slate-900' : 'text-slate-500'}`}
-                >
+        <tbody className="bg-white divide-y divide-slate-100 text-sm">
+          {data.map((row, rowIdx) => (
+            <tr key={row[keyField] || rowIdx} className="hover:bg-slate-50 transition-colors">
+              {columns.map((col, colIdx) => (
+                <td key={colIdx} className="px-4 py-3.5 whitespace-nowrap text-slate-700">
                   {col.render ? col.render(row) : row[col.accessor]}
                 </td>
               ))}
             </tr>
           ))}
-          {data.length === 0 && (
-            <tr>
-              <td colSpan={columns.length} className="py-8 text-center text-slate-500">
-                No data available.
-              </td>
-            </tr>
-          )}
         </tbody>
       </table>
     </div>

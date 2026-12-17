@@ -4,21 +4,31 @@ import { AuthProvider, useAuth } from '../features/auth/AuthContext';
 import Login from '../features/auth/Login';
 import Layout from '../shared/components/Layout';
 
-// Dashboards
-import AdminDashboard from '../features/dashboards/AdminDashboard';
-import ShopDashboard from '../features/dashboards/ShopDashboard';
-import MasterDashboard from '../features/dashboards/MasterDashboard';
-import TailorDashboard from '../features/dashboards/TailorDashboard';
-import DeliveryDashboard from '../features/dashboards/DeliveryDashboard';
+import DashboardPage from '../features/portal/DashboardPage';
+import ProductionWorkflowPage from '../features/portal/ProductionWorkflowPage';
+import CustomersPage from '../features/portal/CustomersPage';
+import InventoryPage from '../features/portal/InventoryPage';
+import WalletsPage from '../features/portal/WalletsPage';
+import MagicTeamPage from '../features/portal/MagicTeamPage';
+import NetworkTreePage from '../features/portal/NetworkTreePage';
+import InvestmentsPage from '../features/portal/InvestmentsPage';
+import MarketingPlanPage from '../features/portal/MarketingPlanPage';
+import DesignStudioPage from '../features/portal/DesignStudioPage';
+import ProfilePage from '../features/portal/ProfilePage';
+import HelpdeskPage from '../features/portal/HelpdeskPage';
+import AdminSettingsPage from '../features/portal/AdminSettingsPage';
 
-// Protected Route Guard
-const ProtectedRoute = ({ children, allowedRoles }) => {
+const ProtectedRoute = ({ children, requireSuperAdmin = false }) => {
   const { user, loading } = useAuth();
-  
-  if (loading) return <div className="min-h-screen flex items-center justify-center">Loading...</div>;
+
+  if (loading) {
+    return <div className="min-h-screen flex items-center justify-center bg-[#f8fafc] text-amber-700 font-semibold">Loading...</div>;
+  }
   if (!user) return <Navigate to="/login" replace />;
-  if (allowedRoles && !allowedRoles.includes(user.role)) return <Navigate to="/unauthorized" replace />;
-  
+  if (requireSuperAdmin && !(user.role === 'ADMIN' && user.isSuperAdmin)) {
+    return <Navigate to="/portal/dashboard" replace />;
+  }
+
   return <Layout>{children}</Layout>;
 };
 
@@ -27,26 +37,33 @@ const AppRoutes = () => {
     <Router>
       <Routes>
         <Route path="/login" element={<Login />} />
-        
-        {/* Role-based Routes */}
-        <Route path="/admin/*" element={
-          <ProtectedRoute allowedRoles={['SUPER_ADMIN']}><AdminDashboard /></ProtectedRoute>
-        } />
-        <Route path="/shop/*" element={
-          <ProtectedRoute allowedRoles={['SHOP', 'SUPER_ADMIN']}><ShopDashboard /></ProtectedRoute>
-        } />
-        <Route path="/master/*" element={
-          <ProtectedRoute allowedRoles={['MASTER', 'SUPER_ADMIN']}><MasterDashboard /></ProtectedRoute>
-        } />
-        <Route path="/tailor/*" element={
-          <ProtectedRoute allowedRoles={['TAILOR', 'SUPER_ADMIN']}><TailorDashboard /></ProtectedRoute>
-        } />
-        <Route path="/delivery/*" element={
-          <ProtectedRoute allowedRoles={['DELIVERY_BOY', 'SUPER_ADMIN']}><DeliveryDashboard /></ProtectedRoute>
-        } />
 
-        <Route path="/unauthorized" element={<div className="p-12 text-center text-red-600 font-bold text-2xl">Unauthorized Access</div>} />
+        <Route path="/portal/dashboard" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
+        <Route path="/portal/workflow" element={<ProtectedRoute><ProductionWorkflowPage /></ProtectedRoute>} />
+        <Route path="/portal/customers" element={<ProtectedRoute><CustomersPage /></ProtectedRoute>} />
+        <Route path="/portal/inventory" element={<ProtectedRoute><InventoryPage /></ProtectedRoute>} />
+        <Route path="/portal/wallets" element={<ProtectedRoute><WalletsPage /></ProtectedRoute>} />
+        <Route path="/portal/magic-team" element={<ProtectedRoute><MagicTeamPage /></ProtectedRoute>} />
+        <Route path="/portal/network" element={<ProtectedRoute><NetworkTreePage /></ProtectedRoute>} />
+        <Route path="/portal/investments" element={<ProtectedRoute><InvestmentsPage /></ProtectedRoute>} />
+        <Route path="/portal/marketing-plan" element={<ProtectedRoute><MarketingPlanPage /></ProtectedRoute>} />
+        <Route path="/portal/design-studio" element={<ProtectedRoute><DesignStudioPage /></ProtectedRoute>} />
+        <Route path="/portal/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
+        <Route path="/portal/helpdesk" element={<ProtectedRoute><HelpdeskPage /></ProtectedRoute>} />
+        <Route
+          path="/portal/admin-settings"
+          element={<ProtectedRoute requireSuperAdmin><AdminSettingsPage /></ProtectedRoute>}
+        />
+
+        {/* Legacy role paths redirect cleanly to unified role-aware portal */}
+        <Route path="/admin/*" element={<Navigate to="/portal/dashboard" replace />} />
+        <Route path="/shop/*" element={<Navigate to="/portal/dashboard" replace />} />
+        <Route path="/master/*" element={<Navigate to="/portal/dashboard" replace />} />
+        <Route path="/tailor/*" element={<Navigate to="/portal/dashboard" replace />} />
+        <Route path="/delivery/*" element={<Navigate to="/portal/dashboard" replace />} />
+
         <Route path="/" element={<Navigate to="/login" replace />} />
+        <Route path="*" element={<Navigate to="/portal/dashboard" replace />} />
       </Routes>
     </Router>
   );

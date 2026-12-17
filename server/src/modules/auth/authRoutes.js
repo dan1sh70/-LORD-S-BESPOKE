@@ -1,13 +1,23 @@
 import express from 'express';
-import { login, register } from './authController.js';
+import {
+  login,
+  register,
+  signup,
+  quickLogin,
+  getQuickAccounts,
+  refreshToken
+} from './authController.js';
 import { requireAuth } from '../../middleware/auth.js';
 import { requireRole } from '../../middleware/rbac.js';
 
 const router = express.Router();
 
 router.post('/login', login);
+router.post('/signup', signup);
+router.post('/quick-login', quickLogin);
+router.get('/quick-accounts', getQuickAccounts);
+router.post('/refresh', refreshToken);
 
-// Only SUPER_ADMIN can register new users in the ERP
-router.post('/register', requireAuth, requireRole(['SUPER_ADMIN']), register);
+router.post('/register', requireAuth, requireRole(['ADMIN']), register);
 
 export default router;

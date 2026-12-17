@@ -1,63 +1,106 @@
-import Wallet from '../models/Wallet.js';
+import Wallet, { WALLET_BUCKETS } from '../models/Wallet.js';
 
-// Helper to ensure wallet exists, creating if necessary
 export const getOrCreateWallet = async (userId, session = null) => {
-  let wallet = await Wallet.findOne({ userId }).session(session);
+  let query = Wallet.findOne({ userId });
+  if (session) query = query.session(session);
+  let wallet = await query;
   if (!wallet) {
     wallet = new Wallet({ userId });
-    await wallet.save({ session });
+    await wallet.save(session ? { session } : {});
   }
   return wallet;
 };
 
-// @desc Process a credit or debit.
-// ALL wallet mutations MUST pass through this function.
-export const processTransaction = async ({ userId, type, bucket, amount, reason, orderId = null }) => {
-  if (amount <= 0) throw new Error('Amount must be positive');
-  
-  const session = await Wallet.startSession();
-  session.startTransaction();
-  
+const runAtomicMutation = async (
+  { userId, type, bucket, amount, reason, category = 'General', orderId = null, relatedUserId = null },
+  session = null
+) => {
+  const wallet = await getOrCreateWallet(userId, session);
+  const query = { userId };
+  if (type === 'DEBIT') {
+    query[bucket] = { $gte: amount };
+  }
+
+  const incPayload = { [bucket]: type === 'CREDIT' ? amount : -amount };
+  if (type === 'CREDIT' && category !== 'Wallet Transfer') {
+    incPayload.totalLifetimeIncome = amount;
+  }
+
+  const options = session ? { returnDocument: 'after', session } : { returnDocument: 'after' };
+  const updatedWallet = await Wallet.findOneAndUpdate(
+    query,
+    {
+      $inc: incPayload,
+      $push: {
+        transactions: {
+          type,
+          category,
+          bucket,
+          amount,
+          balanceAfter: Math.max(0, (wallet[bucket] || 0) + (type === 'CREDIT' ? amount : -amount)),
+          reason,
+          orderId,
+          relatedUserId,
+          timestamp: new Date()
+        }
+      }
+    },
+    options
+  );
+
+  if (!updatedWallet) {
+    if (type === 'DEBIT') throw new Error(`Insufficient funds in ${bucket}`);
+    throw new Error('Wallet not found');
+  }
+
+  // Ensure recorded balanceAfter matches exact atomic field value
+  const lastTx = updatedWallet.transactions[updatedWallet.transactions.length - 1];
+  if (lastTx && lastTx.balanceAfter !== updatedWallet[bucket]) {
+    lastTx.balanceAfter = updatedWallet[bucket];
+    await updatedWallet.save(session ? { session } : {});
+  }
+
+  return updatedWallet;
+};
+
+export const processTransaction = async (params) => {
+  const numericAmount = Number(params.amount);
+  if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+    throw new Error('Amount must be positive');
+  }
+  if (!WALLET_BUCKETS.includes(params.bucket)) {
+    throw new Error(`Invalid wallet bucket: ${params.bucket}`);
+  }
+
+  const normalizedParams = { ...params, amount: numericAmount };
+
+  // Use MongoDB transactions when running on a replica set; fall back cleanly on standalone MongoDB
+  let session = null;
   try {
-    const wallet = await getOrCreateWallet(userId, session);
-    
-    // 1. Atomically increment/decrement the bucket
-    // For DEBIT, we use a query condition to ensure sufficient funds.
-    // findOneAndUpdate applies a write lock, causing concurrent requests to queue instead of throwing WriteConflicts.
-    const query = { userId };
-    if (type === 'DEBIT') {
-      query[bucket] = { $gte: amount };
-    }
-
-    const updatedWallet = await Wallet.findOneAndUpdate(
-      query,
-      { $inc: { [bucket]: type === 'CREDIT' ? amount : -amount } },
-      { new: true, session }
-    );
-
-    if (!updatedWallet) {
-      if (type === 'DEBIT') throw new Error(`Insufficient funds in ${bucket}`);
-      throw new Error('Wallet not found');
-    }
-
-    // 2. Append to immutable ledger now that we have the exact balanceAfter
-    updatedWallet.transactions.push({
-      type,
-      bucket,
-      amount,
-      balanceAfter: updatedWallet[bucket],
-      reason,
-      orderId
-    });
-
-    await updatedWallet.save({ session });
+    session = await Wallet.startSession();
+    session.startTransaction();
+    const result = await runAtomicMutation(normalizedParams, session);
     await session.commitTransaction();
     session.endSession();
-    
-    return updatedWallet;
+    return result;
   } catch (error) {
-    await session.abortTransaction();
-    session.endSession();
+    if (session) {
+      try {
+        await session.abortTransaction();
+      } catch {
+        // ignore abort errors when standalone
+      }
+      session.endSession();
+    }
+
+    const msg = error?.message || '';
+    if (
+      msg.includes('Transaction numbers are only allowed on a replica set') ||
+      msg.includes('replica set') ||
+      error?.code === 20
+    ) {
+      return runAtomicMutation(normalizedParams, null);
+    }
     throw error;
   }
 };
